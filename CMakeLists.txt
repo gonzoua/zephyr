@@ -95,6 +95,7 @@ set(ZEPHYR_FINAL_EXECUTABLE zephyr_final)
 set(SYSCALL_LIST_H_TARGET      syscall_list_h_target)
 set(DRIVER_VALIDATION_H_TARGET driver_validation_h_target)
 set(KOBJ_TYPES_H_TARGET        kobj_types_h_target)
+set(PARSE_SYSCALLS_TARGET      parse_syscalls_target)
 set(DEVICE_API_LD_TARGET       device_api_ld_target)
 # Backward compatibility: open-amp explicitly depends on OFFSETS_H_TARGET
 # which is redundant as zephyr_generated_headers already provides this to
@@ -924,6 +925,15 @@ add_custom_command(
           ${syscalls_file_list_output} syscalls_interface
   )
 
+# Drive the multi-output parse_syscalls custom command through a single custom
+# target so generators like Unix Makefiles serialize it instead of duplicating
+# the rule across every independent consumer target.
+add_custom_target(${PARSE_SYSCALLS_TARGET}
+  DEPENDS
+  ${syscalls_json}
+  ${struct_tags_json}
+  )
+
 # Make sure Picolibc is built before the rest of the system; there's no explicit
 # reference to any of the files as they're all picked up by various compiler
 # settings
@@ -981,7 +991,7 @@ add_custom_command(
   COMMAND
   ${LEGACY_SYSCALL_LIST_H_ARGS}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-  DEPENDS ${syscalls_json}
+  DEPENDS ${syscalls_json} ${PARSE_SYSCALLS_TARGET}
   )
 
 include(${ZEPHYR_BASE}/cmake/kobj.cmake)
@@ -992,12 +1002,12 @@ gen_kobject_list(
   OUTPUTS ${DRV_VALIDATION}
   SCRIPT_ARGS --validation-output ${DRV_VALIDATION}
   INCLUDES ${struct_tags_json}
-  DEPENDS ${struct_tags_json}
+  DEPENDS ${struct_tags_json} ${PARSE_SYSCALLS_TARGET}
   )
 
 gen_kobject_list_headers(
   INCLUDES ${struct_tags_json}
-  DEPENDS ${struct_tags_json}
+  DEPENDS ${struct_tags_json} ${PARSE_SYSCALLS_TARGET}
   )
 
 # Generate sections for kernel device subsystems
@@ -1023,6 +1033,7 @@ add_custom_command(
   DEPENDS
     ${ZEPHYR_BASE}/scripts/build/gen_iter_sections.py
     ${struct_tags_json}
+    ${PARSE_SYSCALLS_TARGET}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
   )
 
@@ -1310,7 +1321,7 @@ if(CONFIG_USERSPACE)
     OUTPUT ${KOBJECT_PREBUILT_HASH_LIST}
     KERNEL_TARGET ${ZEPHYR_LINK_STAGE_EXECUTABLE}
     INCLUDES ${struct_tags_json}
-    DEPENDS ${struct_tags_json}
+    DEPENDS ${struct_tags_json} ${PARSE_SYSCALLS_TARGET}
     )
 
   add_custom_command(
@@ -1510,7 +1521,7 @@ if(CONFIG_USERSPACE)
     OUTPUT ${KOBJECT_HASH_LIST}
     KERNEL_TARGET ${ZEPHYR_LINK_STAGE_EXECUTABLE}
     INCLUDES ${struct_tags_json}
-    DEPENDS ${struct_tags_json}
+    DEPENDS ${struct_tags_json} ${PARSE_SYSCALLS_TARGET}
     )
 
   # Use gperf to generate C code (KOBJECT_HASH_OUTPUT_SRC_PRE) which implements a
@@ -2432,7 +2443,7 @@ if(CONFIG_LLEXT_EDK)
     COMMAND ${CMAKE_COMMAND}
         -DSYSBUILD=${SYSBUILD}
         -P ${ZEPHYR_BASE}/cmake/llext-edk.cmake
-    DEPENDS ${logical_target_for_zephyr_elf} ${syscalls_json} build_info_yaml_saved llext_edk_build_props
+    DEPENDS ${logical_target_for_zephyr_elf} ${syscalls_json} ${PARSE_SYSCALLS_TARGET} build_info_yaml_saved llext_edk_build_props
     COMMAND_EXPAND_LISTS
   )
   add_custom_target(llext-edk DEPENDS ${llext_edk_file})
